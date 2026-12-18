@@ -1,0 +1,10 @@
+{
+  "name": "Mon suivi sport & nutrition",
+  "short_name": "Mon suivi",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#FFF5F8",
+  "theme_color": "#D71B5F",
+  "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png" }]
+}
