@@ -50,6 +50,7 @@ const parseISO = s => { const [y, m, d] = s.split('-').map(Number); return new D
 const fr = (s, year = true) => { const [y, m, d] = s.split('-'); return year ? `${d}/${m}/${y.slice(2)}` : `${d}/${m}`; };
 const num = v => { if (v === '' || v == null) return null; const n = parseFloat(String(v).replace(',', '.').replace(/\s/g, '')); return isNaN(n) ? null : n; };
 const fmt = (n, dec = 0) => n == null ? '–' : n.toLocaleString('fr-FR', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+const saisie = v => v == null ? '' : String(v).replace('.', ','); // valeur à afficher dans un champ
 function toast(msg) {
   const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
   document.body.appendChild(t); setTimeout(() => t.remove(), 2200);
@@ -184,13 +185,12 @@ function seance(s) {
     html: `<p class="hint">Ajoute la date de ta séance, puis note ce que tu as fait sous chaque série (ex : 40 kg × 10).</p>
       <div class="row" style="margin-bottom:12px"><input type="date" id="newDate" value="${today()}" class="btn light" style="padding:8px 12px">
         <button class="btn" id="addSession">＋ Nouvelle séance</button></div>
-      ${dates.length ? `<div class="scroll"><table>${head}${body}</table></div>` : '<div class="empty">Aucune séance notée pour l\'instant.</div>'}
+      ${dates.length ? `<div class="scroll seance"><table id="seanceTable">${head}${body}</table></div>` : '<div class="empty">Aucune séance notée pour l\'instant.</div>'}
       <div class="row end" style="margin-top:8px"><button class="btn light small" id="editEx">✏️ Modifier les exercices</button></div>
       <h2>Calendrier</h2>${calendar('s-' + s.id, d => s.sessions[d] ? s.emoji : '')}
       <div class="legend">${data.seances.map(x => `<a href="#/seance/${x.id}" style="color:inherit">${x.emoji} ${esc(x.name)}</a>`).join('')}</div>`,
     after() {
-      const tbl = $('table');
-      if (tbl) { const w = $('td.ex', tbl) || $('th.sticky1', tbl); tbl.style.setProperty('--ex-w', w.getBoundingClientRect().width + 'px'); }
+      fitTable();
       $('#addSession').onclick = () => {
         const d = $('#newDate').value || today();
         if (s.sessions[d]) return toast('Cette date existe déjà');
@@ -200,7 +200,7 @@ function seance(s) {
       app.querySelectorAll('td input').forEach(inp => inp.addEventListener('input', () => {
         const v = inp.value.trim(), sess = s.sessions[inp.dataset.d];
         if (v) sess[inp.dataset.k] = v; else delete sess[inp.dataset.k];
-        save();
+        save(); fitTable();
       }));
       app.querySelectorAll('th.date button').forEach(b => b.onclick = () => {
         const d = b.dataset.date;
@@ -220,6 +220,24 @@ function seance(s) {
     },
   };
 }
+
+/* Élargit chaque colonne de date à sa saisie la plus longue et recale les colonnes fixes. */
+const ruler = document.createElement('canvas').getContext('2d');
+function fitTable() {
+  const tbl = $('#seanceTable'); if (!tbl) return;
+  const cols = {};
+  tbl.querySelectorAll('td input').forEach(i => (cols[i.dataset.d] ||= []).push(i));
+  Object.values(cols).forEach(inputs => {
+    const st = getComputedStyle(inputs[0]);
+    ruler.font = `${st.fontWeight} ${st.fontSize} ${st.fontFamily}`;
+    const w = Math.max(...inputs.map(i => ruler.measureText(i.value).width));
+    inputs.forEach(i => { i.style.width = Math.min(190, Math.max(86, Math.ceil(w) + 14)) + 'px'; });
+  });
+  tbl.style.setProperty('--ex-w', $('th.sticky1', tbl).getBoundingClientRect().width + 'px');
+}
+// Nunito arrive parfois après le premier affichage : les largeurs changent, on remesure.
+if (document.fonts) { document.fonts.ready.then(fitTable); document.fonts.addEventListener?.('loadingdone', fitTable); }
+window.addEventListener('resize', fitTable);
 
 function editExercises(s) {
   const cur = s.exercises.map(e => `${e.name} ; ${e.series}`).join('\n');
@@ -243,20 +261,24 @@ function editExercises(s) {
 }
 
 function diet() {
-  const days = data.diet.days, goal = data.diet.goal;
+  const days = data.diet.days;
+  const ecart = t => {
+    const goal = data.diet.goal, ec = goal != null && t != null ? t - goal : null;
+    return { cls: ec > 0 ? 'pos' : ec < 0 ? 'neg' : '', txt: ec == null ? '–' : (ec > 0 ? '+' : '') + fmt(ec) };
+  };
   const dates = Object.keys(days).sort().reverse();
   const kcToday = dayTotal(days[today()]);
   const rows = dates.map(d => {
-    const x = days[d], t = dayTotal(x), ec = goal != null && t != null ? t - goal : null;
+    const x = days[d], t = dayTotal(x), ec = ecart(t);
     return `<tr data-row="${d}"><td class="plain"><b>${fr(d)}</b></td>${MEALS.map(([k]) => `<td class="plain">${fmt(num(x[k]))}</td>`).join('')}
-      <td class="plain"><b>${fmt(t)}</b></td><td class="plain ${ec > 0 ? 'pos' : ec < 0 ? 'neg' : ''}">${ec == null ? '–' : (ec > 0 ? '+' : '') + fmt(ec)}</td>
+      <td class="plain"><b>${fmt(t)}</b></td><td class="plain ${ec.cls}" data-ec="${d}">${ec.txt}</td>
       <td class="plain" style="text-align:left;white-space:normal;min-width:120px">${esc(x.notes)}</td>
       <td class="plain"><button class="del" data-del="${d}" aria-label="Supprimer">🗑️</button></td></tr>`;
   }).join('');
   return {
     title: '🥗 Suivi diet', back: '#/',
     html: `<div class="stats">
-      <div class="stat-card"><div class="k">Objectif (kcal/jour)</div><input id="goal" inputmode="numeric" value="${goal ?? ''}" placeholder="à renseigner"></div>
+      <div class="stat-card"><div class="k">Objectif (kcal/jour)</div><input id="goal" inputmode="numeric" value="${saisie(data.diet.goal)}" placeholder="à renseigner"></div>
       <div class="stat-card"><div class="k">Aujourd'hui (kcal)</div><div class="v">${fmt(kcToday)}</div></div>
       <div class="stat-card"><div class="k">Moyenne 7 jours</div><div class="v">${fmt(avg7())}</div></div>
       <div class="stat-card"><div class="k">Jours notés</div><div class="v">${dates.length}</div></div></div>
@@ -273,17 +295,21 @@ function diet() {
       <h2>Historique</h2>
       ${dates.length ? `<div class="scroll"><table><tr><th>Date</th>${MEALS.map(([, l]) => `<th>${l}</th>`).join('')}<th>Total</th><th>Écart objectif</th><th>Notes</th><th></th></tr>${rows}</table></div>` : '<div class="empty">Aucune journée notée.</div>'}`,
     after() {
-      $('#goal').onchange = e => { data.diet.goal = num(e.target.value); save(); render(); };
+      // Mise à jour sur place : un render() effacerait la saisie en cours dans le formulaire.
+      $('#goal').onchange = e => {
+        data.diet.goal = num(e.target.value); save(); e.target.value = saisie(data.diet.goal); showTotal();
+        app.querySelectorAll('[data-ec]').forEach(c => { const ec = ecart(dayTotal(days[c.dataset.ec])); c.className = 'plain ' + ec.cls; c.textContent = ec.txt; });
+      };
       const load = () => {
         const x = days[$('#dDate').value] || {};
-        app.querySelectorAll('[data-meal]').forEach(i => { i.value = x[i.dataset.meal] ?? ''; });
+        app.querySelectorAll('[data-meal]').forEach(i => { i.value = saisie(x[i.dataset.meal]); });
         $('#dNotes').value = x.notes || ''; showTotal();
       };
       const showTotal = () => {
         const vals = [...app.querySelectorAll('[data-meal]')].map(i => num(i.value)).filter(v => v != null);
         const x = days[$('#dDate').value];
         const t = vals.length ? vals.reduce((a, b) => a + b, 0) : (x && num(x.total));
-        $('#dTotal').textContent = t == null ? '' : `Total : ${fmt(t)} kcal` + (goal != null ? ` (${t - goal > 0 ? '+' : ''}${fmt(t - goal)})` : '');
+        $('#dTotal').textContent = t == null ? '' : `Total : ${fmt(t)} kcal` + (data.diet.goal != null ? ` (${ecart(t).txt})` : '');
       };
       $('#dDate').onchange = load;
       app.querySelectorAll('[data-meal]').forEach(i => i.oninput = showTotal);
@@ -311,8 +337,8 @@ function diet() {
 
 function poids() {
   const P = data.poids, E = entriesSorted();
-  const dep = poidsDepart(), act = poidsActuel(), obj = P.goal;
-  const reste = act != null && obj != null ? act - obj : null;
+  const act = poidsActuel();
+  const resteTxt = () => { const r = act != null && P.goal != null ? act - P.goal : null; return r == null ? '–' : r <= 0 ? '🎉 0' : fmt(r, 1); };
   let prev = null;
   const rowsAsc = E.map(e => { const v = e.poids != null && prev != null ? e.poids - prev : null; if (e.poids != null) prev = e.poids; return { e, v }; });
   const rows = rowsAsc.reverse().map(({ e, v }) => `<tr data-id="${e.id}"><td class="plain"><b>${fr(e.date)}</b></td><td class="plain"><b>${fmt(e.poids, 1)}</b></td>
@@ -322,10 +348,10 @@ function poids() {
   return {
     title: '⚖️ Poids & mensurations', back: '#/',
     html: `<div class="stats">
-      <div class="stat-card"><div class="k">Poids de départ (kg)</div><input id="pStart" inputmode="decimal" value="${dep ?? ''}" placeholder="à renseigner"></div>
+      <div class="stat-card"><div class="k">Poids de départ (kg)</div><input id="pStart" inputmode="decimal" value="${saisie(poidsDepart())}" placeholder="à renseigner"></div>
       <div class="stat-card"><div class="k">Poids actuel (kg)</div><div class="v">${fmt(act, 1)}</div></div>
-      <div class="stat-card"><div class="k">Objectif (kg)</div><input id="pGoal" inputmode="decimal" value="${obj ?? ''}" placeholder="à renseigner"></div>
-      <div class="stat-card"><div class="k">Reste à perdre (kg)</div><div class="v">${reste == null ? '–' : reste <= 0 ? '🎉 0' : fmt(reste, 1)}</div></div></div>
+      <div class="stat-card"><div class="k">Objectif (kg)</div><input id="pGoal" inputmode="decimal" value="${saisie(P.goal)}" placeholder="à renseigner"></div>
+      <div class="stat-card"><div class="k">Reste à perdre (kg)</div><div class="v" id="pReste">${resteTxt()}</div></div></div>
       <h2>Nouvelle mesure</h2>
       <div class="form">
         <label class="full">Date<input type="date" id="mDate" value="${today()}"></label>
@@ -340,14 +366,15 @@ function poids() {
       <h2>Historique</h2>
       ${E.length ? `<div class="scroll"><table><tr><th>Date</th><th>Poids</th><th>Variation</th>${MESURES.map(([, l]) => `<th>${l}</th>`).join('')}<th></th></tr>${rows}</table></div>` : '<div class="empty">Aucune mesure notée.</div>'}`,
     after() {
-      $('#pStart').onchange = e => { P.start = num(e.target.value); save(); render(); };
-      $('#pGoal').onchange = e => { P.goal = num(e.target.value); save(); render(); };
+      // Mise à jour sur place : un render() effacerait la mesure en cours de saisie.
+      $('#pStart').onchange = e => { P.start = num(e.target.value); save(); e.target.value = saisie(poidsDepart()); };
+      $('#pGoal').onchange = e => { P.goal = num(e.target.value); save(); e.target.value = saisie(P.goal); $('#pReste').textContent = resteTxt(); draw(); };
       const sel = $('#chartSel'); sel.value = poids.chart || 'poids';
       const draw = () => { poids.chart = sel.value; $('#chartBox').innerHTML = lineChart(E, sel.value, sel.value === 'poids' ? P.goal : null); };
       sel.onchange = draw; draw();
       const loadM = () => {
         const e = P.entries.find(x => x.date === $('#mDate').value) || {};
-        $('#mPoids').value = e.poids ?? ''; app.querySelectorAll('[data-m]').forEach(i => { i.value = e[i.dataset.m] ?? ''; });
+        $('#mPoids').value = saisie(e.poids); app.querySelectorAll('[data-m]').forEach(i => { i.value = saisie(e[i.dataset.m]); });
       };
       $('#mDate').onchange = loadM; loadM();
       $('#saveM').onclick = () => {

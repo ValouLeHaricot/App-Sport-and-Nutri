@@ -80,12 +80,12 @@ th, td { border-right: 1px solid var(--bord); border-bottom: 1px solid var(--bor
 th { background: var(--framb); color: #fff; padding: 8px 6px; font-weight: 800; }
 th.date { background: var(--poudre); color: var(--framb); min-width: 86px; }
 th.date button { background: none; border: 0; color: inherit; font-weight: 800; font-size: 14px; padding: 0; }
-td.ex { background: #fff; font-weight: 800; text-align: left; padding: 6px 8px; min-width: 120px; max-width: 140px; white-space: normal; }
+td.ex { background: #fff; font-weight: 800; text-align: left; padding: 6px 8px; min-width: 100px; max-width: 110px; white-space: normal; }
 td.ser { background: #fff; font-weight: 700; min-width: 34px; padding: 0 4px; }
 .sticky1 { position: sticky; left: 0; z-index: 2; }
-.sticky2 { position: sticky; left: var(--ex-w, 140px); z-index: 2; }
+.sticky2 { position: sticky; left: var(--ex-w, 110px); z-index: 2; }
 th.sticky1, th.sticky2 { z-index: 3; }
-td input { width: 86px; border: 0; padding: 8px 4px; text-align: center; background: transparent; }
+td input { display: block; width: 86px; min-width: 100%; border-radius: 0; border: 0; padding: 8px 4px; text-align: center; background: transparent; }
 td input:focus { outline: 2px solid var(--accent); background: var(--pale); }
 tr.first-ser td { border-top: 2px solid var(--bord); }
 tbody tr:nth-child(even) td.plain { background: var(--poudre); }
@@ -93,6 +93,9 @@ td.plain { padding: 8px 6px; white-space: nowrap; }
 .pos { color: var(--red); font-weight: 800; }
 .neg { color: var(--green); font-weight: 800; }
 .del { background: none; border: 0; font-size: 16px; padding: 6px; }
+
+/* Le champ touché ne reste pas caché sous les colonnes fixes */
+.scroll.seance { scroll-padding-left: 160px; }
 
 /* Calendrier */
 .cal { background: #fff; border: 1px solid var(--bord); border-radius: 16px; overflow: hidden; }
@@ -117,6 +120,11 @@ td.plain { padding: 8px 6px; white-space: nowrap; }
 }
 .form .total { grid-column: 1 / -1; text-align: center; font-weight: 800; color: var(--framb); font-size: 18px; }
 .form .btn { grid-column: 1 / -1; }
+
+/* iPhone : sans ça, le champ date garde sa largeur native et déborde du cadre */
+.form label { min-width: 0; }
+input[type="date"] { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; min-height: 42px; }
+input[type="date"]::-webkit-date-and-time-value { text-align: left; }
 
 /* Graphiques */
 .chart { background: #fff; border: 1px solid var(--bord); border-radius: 16px; padding: 8px; }
